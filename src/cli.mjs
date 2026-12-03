@@ -3,8 +3,22 @@
  * 主路径：loadOptions 自动发现 → requireRuntime 预检 → runBridge 接收工具调用。
  */
 import { randomUUID } from 'node:crypto';
+import path from 'node:path';
 import { loadOptions, status, runtimePaths } from './config.mjs';
 import { prepareRuntime, verifyOfficialApp } from './bootstrap.mjs';
+import { readSettings, SETTING_DEFAULTS } from './settings.mjs';
+
+/**
+ * MCP 由 Agent 启动，自己找不到 magpie 配置目录：登记条目用 --config-dir 传进来，
+ * 环境变量 MAGPIE_COMPUTER_USE_CONFIG_DIR 作为后备。都没有时返回 undefined，
+ * 设置层随即回落到默认值——不传设置也要能正常启动。
+ */
+function magpieDirectory(argValue, env = process.env) {
+  for (const value of [argValue, env.MAGPIE_COMPUTER_USE_CONFIG_DIR]) {
+    if (typeof value === 'string' && path.isAbsolute(value)) return value;
+  }
+  return undefined;
+}
 
 export function parseArgs(argv) {
   const args = [...argv];
@@ -13,9 +27,10 @@ export function parseArgs(argv) {
   while (args.length) {
     const flag = args.shift();
     if (['--json', '--help', '-h', '--gateway'].includes(flag)) { values[flag.replace(/^--?/, '')] = true; continue; }
-    if (!['--config', '--app', '--surface'].includes(flag)) throw new Error(`未知参数：${flag}`);
+    if (!['--config', '--app', '--surface', '--config-dir'].includes(flag)) throw new Error(`未知参数：${flag}`);
     if (!args.length || args[0].startsWith('--')) throw new Error(`${flag} 缺少值。`);
-    values[flag.slice(2)] = args.shift();
+    // --config-dir → configDir，避免带连字符的键名在后续代码里变成 args['config-dir']。
+    values[flag.slice(2).replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = args.shift();
   }
   return { command, ...values };
 }
@@ -34,7 +49,21 @@ async function requireRuntime(options) {
   return runtimePaths(options);
 }
 // CLI 仅供 magpie 生成的 MCP 条目和开发诊断使用；用户从扩展页面安装。
-const help = `magpie Computer Use · 内部入口与开发诊断\n\n请从 magpie“扩展”添加插件，MCP 会自动加入资源库。\n\n  mcp                    启动资源库条目调用的 stdio MCP\n  prepare                校验官方运行时\n  status [--json]        只读环境信息\n  doctor [--json]        原始运行时只读发现\n\n  --app /Applications/ChatGPT.app  仅开发诊断临时覆盖应用路径\n  --surface native|javascript   内部工具接口（默认十工具）\n`;
+const help = `magpie Computer Use · 内部入口与开发诊断\n\n请从 magpie“扩展”添加插件，MCP 会自动加入资源库。\n\n  mcp                    启动资源库条目调用的 stdio MCP\n  prepare                校验官方运行时\n  status [--json]        只读环境信息\n  doctor [--json]        原始运行时只读发现\n\n  --gateway              允许在无审批界面的宿主里由网关代批应用授权\n                         （等价的 MAGPIE_COMPUTER_USE_GATEWAY=1）\n  --app /Applications/ChatGPT.app  仅开发诊断临时覆盖应用路径\n  --surface native|javascript   内部工具接口（默认十工具）\n`;
+
+/**
+ * 读取空闲超时。未设置或非法时回落到默认值；显式 0 才表示「不自动退出」。
+ * 旧实现用 `Number(env ?? 0)`，未设置时得到 0，等于悄悄关掉了空闲回收，MCP 进程会常驻。
+ */
+export function resolveIdleTimeout(env = process.env, fallback) {
+  const raw = env.MAGPIE_COMPUTER_USE_IDLE_TIMEOUT;
+  if (raw === undefined || String(raw).trim() === '') return fallback;
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value < 0) {
+    throw new Error('MAGPIE_COMPUTER_USE_IDLE_TIMEOUT 必须是非负毫秒数；留空则使用默认值。');
+  }
+  return value;
+}
 export async function main(argv = process.argv.slice(2)) {
   const args = parseArgs(argv);
   if (args.help || args.h || ['help', '--help', '-h'].includes(args.command)) { process.stdout.write(help); return; }
@@ -53,11 +82,24 @@ export async function main(argv = process.argv.slice(2)) {
   if (args.command === 'mcp') {
     assertRuntimeEnvironment();
     const paths = await requireRuntime(options);
+    // 设置页保存的选项优先于默认值；命令行与合法的环境变量再覆盖一层。
+    const directory = magpieDirectory(args.configDir);
+    const { settings, error: settingsError } = directory
+      ? readSettings(directory)
+      : { settings: { ...SETTING_DEFAULTS }, error: undefined };
+    if (settingsError) process.stderr.write(`${settingsError}\n`);
     // paths 已经过当前可信 launcher 的签名预检，桥接层此后才允许启动候选包内的 Node。
     const { runBridge } = await import('./bridge.mjs');
-    const idleTimeoutMs = Number(process.env.MAGPIE_COMPUTER_USE_IDLE_TIMEOUT ?? 0);
-    const bridge = await runBridge({ toolSurface: args.surface || 'native', runtimeCommand: paths.runtimeCommand, clientModulePath: paths.clientModulePath,
-      requestTimeoutMs: options.requestTimeoutMs, idleTimeoutMs, gateway: Boolean(args.gateway) });
+    const idleTimeoutMs = resolveIdleTimeout(process.env, settings.idleTimeoutMs);
+    const bridge = await runBridge({
+      toolSurface: args.surface || settings.toolSurface,
+      runtimeCommand: paths.runtimeCommand,
+      clientModulePath: paths.clientModulePath,
+      requestTimeoutMs: settings.requestTimeoutMs,
+      idleTimeoutMs,
+      // --gateway 或设置页开关任一开启都生效。
+      gateway: Boolean(args.gateway) || settings.gatewayApproval,
+    });
     // 保持 stdio MCP 进程存活，直到 Agent 断开、取消、空闲或收到退出信号。
     await bridge.closed; return;
   }

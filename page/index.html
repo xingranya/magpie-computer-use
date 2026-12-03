@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>Computer Use 设置</title>
+<link rel="stylesheet" href="style.css">
+<script src="_magpie/bridge.js"></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<h1>Computer Use</h1>
+<p class="lede">控制本机应用的十个原生工具。改动保存后，重连该 MCP（或在资源库里关掉再打开）即可生效。</p>
+
+<section>
+  <h2>授权方式</h2>
+  <label class="row">
+    <input type="checkbox" id="gatewayApproval">
+    <span>
+      <strong>网关代批</strong>
+      <small>当宿主没有授权弹窗时（例如 DSH、Codex 等），由网关直接放行应用授权。关掉后，只有支持弹窗的宿主能授权新应用。</small>
+    </span>
+  </label>
+</section>
+
+<section>
+  <h2>超时</h2>
+  <label class="row">
+    <span class="field">
+      <strong>单次调用上限</strong>
+      <small>毫秒。一次工具调用最多等这么久。</small>
+    </span>
+    <input type="number" id="requestTimeoutMs" min="1" step="1000">
+  </label>
+  <label class="row">
+    <span class="field">
+      <strong>空闲回收</strong>
+      <small>毫秒。连接空闲这么久后回收；填 0 表示常驻不退出。</small>
+    </span>
+    <input type="number" id="idleTimeoutMs" min="0" step="10000">
+  </label>
+</section>
+
+<section>
+  <h2>工具接口</h2>
+  <label class="row">
+    <span class="field">
+      <strong>surface</strong>
+      <small><code>native</code> 提供十个具名工具；<code>javascript</code> 提供 cua_repl 代码执行。</small>
+    </span>
+    <select id="toolSurface">
+      <option value="native">native（十个工具）</option>
+      <option value="javascript">javascript（cua_repl）</option>
+    </select>
+  </label>
+</section>
+
+<div class="actions">
+  <button id="save" type="button">保存</button>
+  <button id="reset" type="button" class="ghost">恢复默认</button>
+  <span id="status" role="status" aria-live="polite"></span>
+</div>
+</body>
+</html>
