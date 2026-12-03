@@ -7,7 +7,7 @@ import path from 'node:path';
 import { loadOptions, status, runtimePaths } from './config.mjs';
 import { prepareRuntime, verifyOfficialApp } from './bootstrap.mjs';
 import { readSettings, writePermissionStatus, takePendingPane, SETTING_DEFAULTS } from './settings.mjs';
-import { probePermissions, permissionsReady, hostExecutable, openSettingsPane } from './permissions.mjs';
+import { probePermissions, permissionsReady, hostExecutable, openSettingsPane, describePermissions } from './permissions.mjs';
 
 /**
  * MCP 由 Agent 启动，自己找不到 magpie 配置目录：登记条目用 --config-dir 传进来，
@@ -74,7 +74,7 @@ export async function main(argv = process.argv.slice(2)) {
   if (args.surface && !['native', 'javascript'].includes(args.surface)) throw new Error('--surface 必须是 native 或 javascript。');
   const options = loaded;
   if (args.command === 'status') {
-    process.stdout.write(JSON.stringify({ ...status(options), permissions: probePermissions() }, null, 2) + '\n');
+    process.stdout.write(JSON.stringify({ ...status(options), permissions: await probePermissions() }, null, 2) + '\n');
     return;
   }
   if (args.command === 'prepare') {
@@ -94,17 +94,8 @@ export async function main(argv = process.argv.slice(2)) {
     if (settingsError) process.stderr.write(`${settingsError}\n`);
 
     // 权限缺失时工具能调通但界面不会动：先检测、写回状态供设置页展示，再明确告警。
-    const perm = probePermissions();
-    if (!permissionsReady(perm)) {
-      const missing = [
-        perm.accessibility === true ? null : '辅助功能',
-        perm.screenCapture === true ? null : '屏幕录制',
-      ].filter(Boolean);
-      process.stderr.write(
-        `[magpie-computer-use] 缺少系统授权：${missing.join('、')}。` +
-        `请在「系统设置 → 隐私与安全性」里为 ${hostExecutable()} 勾选；` +
-        `未授权辅助功能时滚动与点击不会生效。\n`);
-    }
+    const perm = await probePermissions();
+    if (!permissionsReady(perm)) process.stderr.write(`[magpie-computer-use] ${describePermissions(perm)}\n`);
     if (directory) {
       try {
         writePermissionStatus(directory, {

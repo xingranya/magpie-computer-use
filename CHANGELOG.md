@@ -2,7 +2,9 @@
 
 ## 0.6.0
 
-- **新增权限自检与引导**：新增 `src/permissions.mjs`，用最小 Swift 探针读取真实的 辅助功能（`AXIsProcessTrusted`）与屏幕录制（`CGPreflightScreenCaptureAccess`）状态。不用 `osascript` 的 `UI elements enabled` 判断——那读的是终端类应用自己的授权，不是本进程的，会给出误导结果。
+- **新增权限自检与引导**：新增 `src/permissions.mjs`，在**宿主进程内**用 `bun:ffi` 调用 `AXIsProcessTrusted` 与 `CGPreflightScreenCaptureAccess` 读取真实权限状态。
+- **修正探测方式**：最初版本用 `swiftc` 编译探针再执行，测到的是探针自己的 TCC 身份，与真正执行 Computer Use 的进程无关——本机实测子进程结果与宿主相反。TCC 的授权绑定在发起调用的进程上，必须进程内检测。ESM 下没有全局 `Bun`，改用 `await import('bun:ffi')`；Node 下无稳定 FFI，退回查 TCC 登记并明确标注「无法确认运行时是否生效」，不谎报。
+- **诊断出裸可执行文件的 TCC 限制**：本机 `/Users/…/magpie-bun` 在系统设置里已勾选、TCC 库中为 `auth_value=2`，但进程内检测仍为 false。对照本机能正常工作的 CUA 组件（`com.openai.sky.CUAService`、`com.trycua.driver`、`dev.zcode.cua-helper`、`com.deepseek.harness.computer-use`）全部是独立签名的 .app bundle。`describePermissions` 因此会在宿主是裸二进制时直接说明这一点，而不是让用户对着一个勾不亮的条目反复尝试。
 - **修掉「工具调通但界面不动」的静默失败**：缺辅助功能时，滚动、点击、按键全部被系统丢弃，AX 树只到窗口外框，WebView 内容读不到，而工具调用却返回成功。现在 MCP 启动时检测并在 stderr 明确告警，同时把状态写回设置供页面展示。
 - **设置页新增「系统授权」区**：两项权限各自显示状态点与徽标（已授权 / 未授权 / 未检测），并写明需要勾选哪个可执行文件。「打开设置」按钮把意图写进 options，MCP 下次启动时用深链打开对应系统设置页，读走即清空，只生效一次。
 - **设置存储改到正确位置**：设置页通过 `magpie.options` 读写的是 magpie 的 `plugins.json` 里本插件条目的 `options`，不是插件目录下的私有 `options.json`。`src/settings.mjs` 改为读写前者，页面改动才真正传到运行时；写权限诊断时只动 `_permissionStatus` 一个键，保留用户的全部设置与其他插件条目。
