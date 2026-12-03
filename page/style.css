@@ -70,3 +70,61 @@ button.ghost {
 
 #status { font-size: .84rem; opacity: .75; }
 #status.error { color: #d9534f; opacity: 1; }
+
+/* 权限行：左侧状态点 + 说明 + 操作按钮 + 徽标 */
+.perm {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+}
+.perm + .perm { border-top: 1px solid color-mix(in srgb, var(--magpie-fg) 8%, transparent); }
+.perm > .field { flex: 1 1 auto; min-width: 0; }
+
+.dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--magpie-fg) 30%, transparent);
+}
+.perm[data-state="granted"] .dot { background: #34c759; }
+.perm[data-state="missing"] .dot { background: #ff3b30; }
+.perm[data-state="unknown"] .dot { background: color-mix(in srgb, var(--magpie-fg) 30%, transparent); }
+
+.badge {
+  flex: none;
+  min-width: 62px;
+  text-align: center;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: .76rem;
+  background: color-mix(in srgb, var(--magpie-fg) 9%, transparent);
+  opacity: .8;
+}
+.perm[data-state="granted"] .badge {
+  background: color-mix(in srgb, #34c759 22%, transparent);
+  opacity: 1;
+}
+.perm[data-state="missing"] .badge {
+  background: color-mix(in srgb, #ff3b30 20%, transparent);
+  opacity: 1;
+}
+
+button.small {
+  flex: none;
+  padding: 5px 11px;
+  font-size: .8rem;
+  border-radius: 8px;
+}
+
+.hint {
+  margin: 8px 0 0;
+  font-size: .8rem;
+  line-height: 1.55;
+  opacity: .66;
+  word-break: break-all;
+}
+.hint:empty { display: none; }
+
+.actions.compact { margin-top: 12px; }

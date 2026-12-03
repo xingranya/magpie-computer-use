@@ -1,5 +1,14 @@
 # 变更记录
 
+## 0.6.0
+
+- **新增权限自检与引导**：新增 `src/permissions.mjs`，用最小 Swift 探针读取真实的 辅助功能（`AXIsProcessTrusted`）与屏幕录制（`CGPreflightScreenCaptureAccess`）状态。不用 `osascript` 的 `UI elements enabled` 判断——那读的是终端类应用自己的授权，不是本进程的，会给出误导结果。
+- **修掉「工具调通但界面不动」的静默失败**：缺辅助功能时，滚动、点击、按键全部被系统丢弃，AX 树只到窗口外框，WebView 内容读不到，而工具调用却返回成功。现在 MCP 启动时检测并在 stderr 明确告警，同时把状态写回设置供页面展示。
+- **设置页新增「系统授权」区**：两项权限各自显示状态点与徽标（已授权 / 未授权 / 未检测），并写明需要勾选哪个可执行文件。「打开设置」按钮把意图写进 options，MCP 下次启动时用深链打开对应系统设置页，读走即清空，只生效一次。
+- **设置存储改到正确位置**：设置页通过 `magpie.options` 读写的是 magpie 的 `plugins.json` 里本插件条目的 `options`，不是插件目录下的私有 `options.json`。`src/settings.mjs` 改为读写前者，页面改动才真正传到运行时；写权限诊断时只动 `_permissionStatus` 一个键，保留用户的全部设置与其他插件条目。
+- 设置页在 sandbox 里运行（无网络、不能执行命令），因此不自己探测权限，只展示 MCP 写回的状态——这符合 magpie 页面能力的边界。
+- 版本号升至 0.6.0；测试 71 项全通过（`tests/settings.test.mjs` 按新的存储位置重写，新增权限状态与意图消费的用例）。
+
 ## 0.5.1
 
 - **新增设置页**（`magpie.page`）：网关代批、单次调用上限、空闲回收、surface 四项可在 magpie 窗口里改，写入 `plugins/magpie-computer-use/options.json`，MCP 通过 `--config-dir` 读回。新增 `src/settings.mjs` 作为唯一收敛点，非法值回落默认值而不报错。

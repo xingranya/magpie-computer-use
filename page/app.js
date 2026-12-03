@@ -1,6 +1,9 @@
 /**
- * 设置页：读 magpie.options，改完写回。所有字段在写入前按同一份默认值收敛，
- * 与运行时 src/settings.mjs 的 normalizeSettings 保持一致，避免页面存进去的值被 MCP 悄悄改掉。
+ * 设置页：读 magpie.options，改完写回。
+ *
+ * 页面在 sandbox 里运行，没有网络、不能执行命令，所以它不自己探测权限；
+ * 权限状态由 MCP 启动时写入 options._permissionStatus，页面只负责展示。
+ * 「打开设置」也走 options：页面写下 pendingPane，MCP 下次启动时打开对应系统设置页。
  */
 const DEFAULTS = Object.freeze({
   gatewayApproval: true,
@@ -9,6 +12,8 @@ const DEFAULTS = Object.freeze({
   toolSurface: 'native',
 });
 
+const STATUS_KEY = '_permissionStatus';
+const PANE_KEY = '_pendingPane';
 const SURFACES = ['native', 'javascript'];
 
 const $ = id => document.getElementById(id);
@@ -54,9 +59,49 @@ function say(message, isError = false) {
   el.classList.toggle('error', isError);
 }
 
+/** 把 true/false/未知渲染成徽标，并同步左侧圆点颜色。 */
+function renderPerm(id, value) {
+  const row = $(`perm-${id}`);
+  const badge = row.querySelector('.badge');
+  const granted = value === true;
+  const unknown = value === null || value === undefined;
+  row.dataset.state = unknown ? 'unknown' : granted ? 'granted' : 'missing';
+  badge.textContent = unknown ? '未检测' : granted ? '已授权' : '未授权';
+}
+
+function renderStatus(status) {
+  if (!status || typeof status !== 'object') {
+    $('perm-status').textContent = '尚未检测。重新连接该 MCP 后，这里会显示上次启动时读到的状态。';
+    $('perm-host').textContent = '';
+    renderPerm('accessibility', null);
+    renderPerm('screenCapture', null);
+    return;
+  }
+  renderPerm('accessibility', status.accessibility);
+  renderPerm('screenCapture', status.screenCapture);
+  $('perm-host').textContent = status.host
+    ? `需要在「系统设置 → 隐私与安全性」里为这个可执行文件勾选：${status.host}`
+    : '';
+  const missing = [];
+  if (status.accessibility === false) missing.push('辅助功能');
+  if (status.screenCapture === false) missing.push('屏幕录制');
+  if (status.error) {
+    $('perm-status').textContent = `上次检测失败：${status.error}`;
+  } else if (missing.length) {
+    $('perm-status').textContent =
+      `上次启动时缺少：${missing.join('、')}。点下面的按钮会在下次连接该 MCP 时打开对应设置页；` +
+      `勾选后需要重连 MCP（或重启 magpie）才会重新读取。`;
+  } else {
+    $('perm-status').textContent = `上次启动时两项权限齐全（检测于 ${status.checkedAt ?? '未知时间'}）。`;
+  }
+}
+
 async function main() {
   await magpie.ready;
-  paint(normalize(await magpie.options.get()));
+
+  let current = await magpie.options.get();
+  paint(normalize(current));
+  renderStatus(current?.[STATUS_KEY]);
 
   $('save').addEventListener('click', async () => {
     const next = collect();
@@ -65,7 +110,8 @@ async function main() {
       return;
     }
     try {
-      paint(normalize(await magpie.options.set(next)));
+      current = await magpie.options.set({ ...current, ...next });
+      paint(normalize(current));
       say('已保存。重连该 MCP 后生效。');
     } catch (error) {
       say(`保存失败：${error?.message ?? error}`, true);
@@ -74,10 +120,32 @@ async function main() {
 
   $('reset').addEventListener('click', async () => {
     try {
-      paint(normalize(await magpie.options.set({ ...DEFAULTS })));
+      current = await magpie.options.set({ ...current, ...DEFAULTS });
+      paint(normalize(current));
       say('已恢复默认值。');
     } catch (error) {
       say(`恢复失败：${error?.message ?? error}`, true);
+    }
+  });
+
+  for (const button of document.querySelectorAll('[data-pane]')) {
+    button.addEventListener('click', async () => {
+      const pane = button.dataset.pane;
+      try {
+        current = await magpie.options.set({ ...current, [PANE_KEY]: pane });
+        say('已记录。下次连接该 MCP 时会打开对应设置页。');
+      } catch (error) {
+        say(`记录失败：${error?.message ?? error}`, true);
+      }
+    });
+  }
+
+  $('recheck').addEventListener('click', async () => {
+    try {
+      current = await magpie.options.set({ ...current, [PANE_KEY]: 'recheck' });
+      say('已标记。重连该 MCP 后会重新检测权限并刷新这里的显示。');
+    } catch (error) {
+      say(`标记失败：${error?.message ?? error}`, true);
     }
   });
 }

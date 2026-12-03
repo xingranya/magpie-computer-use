@@ -11,6 +11,37 @@
 <h1>Computer Use</h1>
 <p class="lede">控制本机应用的十个原生工具。改动保存后，重连该 MCP（或在资源库里关掉再打开）即可生效。</p>
 
+<section id="perm-section">
+  <h2>系统授权</h2>
+  <p class="hint">两项权限缺一不可。缺辅助功能时，工具能调通但界面不会动——滚动、点击、按键全部无效，界面树也只到窗口外框。</p>
+
+  <div class="perm" id="perm-accessibility">
+    <span class="dot" aria-hidden="true"></span>
+    <span class="field">
+      <strong>辅助功能</strong>
+      <small>滚动、点击、按键，以及读取应用内部的界面结构。</small>
+    </span>
+    <button type="button" class="ghost small" data-pane="accessibility">打开设置</button>
+    <span class="badge">检测中</span>
+  </div>
+
+  <div class="perm" id="perm-screenCapture">
+    <span class="dot" aria-hidden="true"></span>
+    <span class="field">
+      <strong>屏幕录制</strong>
+      <small>截图。缺它时只能拿到界面树，看不到画面。</small>
+    </span>
+    <button type="button" class="ghost small" data-pane="screenCapture">打开设置</button>
+    <span class="badge">检测中</span>
+  </div>
+
+  <p class="hint" id="perm-host"></p>
+  <p class="hint" id="perm-status">尚未检测。重新连接该 MCP 后，这里会显示上次启动时读到的状态。</p>
+  <div class="actions compact">
+    <button id="recheck" type="button" class="ghost small">标记待重新检测</button>
+  </div>
+</section>
+
 <section>
   <h2>授权方式</h2>
   <label class="row">

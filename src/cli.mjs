@@ -6,7 +6,8 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { loadOptions, status, runtimePaths } from './config.mjs';
 import { prepareRuntime, verifyOfficialApp } from './bootstrap.mjs';
-import { readSettings, SETTING_DEFAULTS } from './settings.mjs';
+import { readSettings, writePermissionStatus, takePendingPane, SETTING_DEFAULTS } from './settings.mjs';
+import { probePermissions, permissionsReady, hostExecutable, openSettingsPane } from './permissions.mjs';
 
 /**
  * MCP 由 Agent 启动，自己找不到 magpie 配置目录：登记条目用 --config-dir 传进来，
@@ -72,7 +73,10 @@ export async function main(argv = process.argv.slice(2)) {
   const loaded = loadOptions(args.app ? { options: { appPath: args.app } } : {});
   if (args.surface && !['native', 'javascript'].includes(args.surface)) throw new Error('--surface 必须是 native 或 javascript。');
   const options = loaded;
-  if (args.command === 'status') { process.stdout.write(JSON.stringify(status(options), null, 2) + '\n'); return; }
+  if (args.command === 'status') {
+    process.stdout.write(JSON.stringify({ ...status(options), permissions: probePermissions() }, null, 2) + '\n');
+    return;
+  }
   if (args.command === 'prepare') {
     assertRuntimeEnvironment();
     const info = await prepareRuntime(options, { onProgress: message => process.stderr.write(`${message}\n`) });
@@ -84,10 +88,41 @@ export async function main(argv = process.argv.slice(2)) {
     const paths = await requireRuntime(options);
     // 设置页保存的选项优先于默认值；命令行与合法的环境变量再覆盖一层。
     const directory = magpieDirectory(args.configDir);
-    const { settings, error: settingsError } = directory
+    const { settings, status: previousStatus, error: settingsError } = directory
       ? readSettings(directory)
-      : { settings: { ...SETTING_DEFAULTS }, error: undefined };
+      : { settings: { ...SETTING_DEFAULTS }, status: undefined, error: undefined };
     if (settingsError) process.stderr.write(`${settingsError}\n`);
+
+    // 权限缺失时工具能调通但界面不会动：先检测、写回状态供设置页展示，再明确告警。
+    const perm = probePermissions();
+    if (!permissionsReady(perm)) {
+      const missing = [
+        perm.accessibility === true ? null : '辅助功能',
+        perm.screenCapture === true ? null : '屏幕录制',
+      ].filter(Boolean);
+      process.stderr.write(
+        `[magpie-computer-use] 缺少系统授权：${missing.join('、')}。` +
+        `请在「系统设置 → 隐私与安全性」里为 ${hostExecutable()} 勾选；` +
+        `未授权辅助功能时滚动与点击不会生效。\n`);
+    }
+    if (directory) {
+      try {
+        writePermissionStatus(directory, {
+          accessibility: perm.accessibility,
+          screenCapture: perm.screenCapture,
+          host: hostExecutable(),
+          error: perm.error,
+          checkedAt: new Date().toISOString(),
+        });
+      } catch (error) {
+        process.stderr.write(`[magpie-computer-use] 无法写回权限状态：${error.message}\n`);
+      }
+      // 设置页只能写下意图，实际打开系统设置这一步在这里做；读走即清空，只生效一次。
+      const pending = takePendingPane(directory);
+      if (['accessibility', 'screenCapture'].includes(pending)) {
+        try { openSettingsPane(pending); } catch { /* 打不开不影响启动 */ }
+      }
+    }
     // paths 已经过当前可信 launcher 的签名预检，桥接层此后才允许启动候选包内的 Node。
     const { runBridge } = await import('./bridge.mjs');
     const idleTimeoutMs = resolveIdleTimeout(process.env, settings.idleTimeoutMs);
