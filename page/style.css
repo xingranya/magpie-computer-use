@@ -1,0 +1,72 @@
+/* 只补 magpie 默认样式没覆盖的地方；颜色全部走 --magpie-* 变量，跟随窗口主题。 */
+:root { --gap: 14px; }
+
+body {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 24px 20px 48px;
+  line-height: 1.55;
+}
+
+h1 { margin: 0 0 6px; font-size: 1.35rem; }
+h2 { margin: 0 0 10px; font-size: .95rem; letter-spacing: .01em; opacity: .75; font-weight: 600; }
+
+.lede {
+  margin: 0 0 22px;
+  color: var(--magpie-fg);
+  opacity: .7;
+  font-size: .88rem;
+}
+
+section {
+  margin: 0 0 18px;
+  padding: 16px 18px;
+  border: 1px solid color-mix(in srgb, var(--magpie-fg) 14%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--magpie-fg) 3%, transparent);
+}
+
+.row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 8px 0;
+}
+.row + .row { border-top: 1px solid color-mix(in srgb, var(--magpie-fg) 8%, transparent); }
+
+.row > input[type="checkbox"] { margin-top: 3px; flex: none; }
+.row > .field { flex: 1 1 auto; min-width: 0; }
+.row > input[type="number"],
+.row > select { flex: none; width: 148px; }
+
+.row span { display: block; }
+.row strong { display: block; font-weight: 600; font-size: .92rem; }
+.row small {
+  display: block;
+  margin-top: 3px;
+  opacity: .66;
+  font-size: .8rem;
+  line-height: 1.5;
+}
+.row small code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--magpie-fg) 10%, transparent);
+  font-size: .95em;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 22px;
+}
+
+button.ghost {
+  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--magpie-fg) 22%, transparent);
+  color: inherit;
+}
+
+#status { font-size: .84rem; opacity: .75; }
+#status.error { color: #d9534f; opacity: 1; }

@@ -37,7 +37,9 @@ export function libraryMcpDefinition(directory, launcher = process.execPath) {
     name: PLUGIN_NAME,
     transport: 'stdio',
     command: absolutePath(launcher, 'MCP 启动程序'),
-    args: [path.join(PROJECT_ROOT, 'bin/magpie-computer-use.mjs'), 'mcp'],
+    // --gateway 让无 elicitation 审批界面的宿主也能通过网关代批。
+    // --config-dir 把 magpie 配置目录交给 MCP：它由 Agent 启动，自己找不到设置文件。
+    args: [path.join(PROJECT_ROOT, 'bin/magpie-computer-use.mjs'), 'mcp', '--gateway', '--config-dir', path.resolve(directory)],
     // 首次登记不替用户选择 Agent；后续在 magpie 资源库中分发。
     agents: [],
   };
@@ -61,10 +63,25 @@ export function acceptedDefinition(existing, definition, directory) {
   if (existing?.transport !== 'stdio' || existing.command !== definition.command) return false;
   const args = existing.args ?? [];
   if (JSON.stringify(args) === JSON.stringify(definition.args)) return true;
-  // 旧版固定快照参数由 CLI 兼容接受并忽略。保持资源库条目原样，
-  // 从而保留用户选择、禁用工具和所有其他字段，无需 remove/add。
-  return Array.isArray(args) && args.length === 4 && args[0] === definition.args[0] &&
-    args[1] === 'mcp' && args[2] === '--config' && args[3] === snapshotPath(directory);
+  const entry = path.join(PROJECT_ROOT, 'bin/magpie-computer-use.mjs');
+  const isMcp = Array.isArray(args) && args[0] === entry && args[1] === 'mcp';
+  if (!isMcp) return false;
+  const tail = args.slice(2);
+  // 本插件的旧登记形态，均视为兼容、保留条目原样：
+  //   1) 无附加参数（--gateway 出现之前的版本）
+  //   2) 仅 --gateway
+  //   3) 以 --config <snapshot> 结尾的旧快照参数（CLI 兼容接受并忽略）
+  const dir = path.resolve(directory);
+  const known = new Set([
+    '',
+    '--gateway',
+    `--gateway\u0000--config\u0000${snapshotPath(directory)}`,
+    `--config\u0000${snapshotPath(directory)}`,
+    `--gateway\u0000--config-dir\u0000${dir}`,
+    `--config-dir\u0000${dir}`,
+    `--gateway\u0000--config-dir\u0000${dir}\u0000--config\u0000${snapshotPath(directory)}`,
+  ]);
+  return known.has(tail.join('\u0000'));
 }
 
 function checkExisting(existing, definition, directory) {

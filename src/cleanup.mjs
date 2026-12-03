@@ -229,5 +229,14 @@ export async function startCleanupWatcher(input, definition, { launcher = proces
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  watchForUninstall(JSON.parse(process.argv[2])).catch(() => { process.exitCode = 1; });
+  // 直接执行时必须带 JSON 参数；缺失或非法时给出可读提示，而不是抛裸 SyntaxError。
+  const raw = process.argv[2];
+  let config;
+  try {
+    config = JSON.parse(raw ?? '');
+  } catch {
+    console.error('cleanup.mjs 需要一个 JSON 参数（卸载监视配置）；本文件由插件内部调用，请勿手动执行。');
+    process.exit(2);
+  }
+  watchForUninstall(config).catch(() => { process.exitCode = 1; });
 }

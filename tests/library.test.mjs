@@ -42,8 +42,11 @@ test('magpie plugin loading registers an unassigned MCP without creating a priva
   assert.deepEqual(await entry.server({ directory: f.directory }, {}), {});
   const library = await f.read();
   assert.deepEqual(library.mcp, [libraryMcpDefinition(f.directory, f.launcher)]);
-  assert.equal(library.mcp[0].args.length, 2);
+  assert.equal(library.mcp[0].args.length, 5);
   assert.equal(library.mcp[0].args[1], 'mcp');
+  assert.equal(library.mcp[0].args[2], '--gateway', '无审批界面的宿主需要网关代批');
+  assert.equal(library.mcp[0].args[3], '--config-dir', 'MCP 需要知道自己该读哪份设置');
+  assert.equal(library.mcp[0].args[4], path.resolve(f.directory));
   assert.equal(f.calls.length, 1);
   assert.equal(f.calls[0].command, '/test/magpie');
   assert.deepEqual(f.calls[0].args.slice(0, 4), ['library', 'mcp', 'add', PLUGIN_NAME]);

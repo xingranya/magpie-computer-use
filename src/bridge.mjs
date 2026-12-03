@@ -39,12 +39,33 @@ const blockedApproval = params => params?._meta?.connector_id === 'computer-use'
   String(params?._meta?.tool_params?.app ?? '').toLowerCase() === 'com.yetone.magpie';
 
 /**
+ * 无 elicitation 能力的客户端里，哪些可以被当作「网关代批」直接放行。
+ * 这些客户端把审批界面自己接管了（或本就没有可交互的审批通道），
+ * 若一律 cancel，Computer Use 在这些宿主里会永久不可用。
+ */
+const GATEWAY_CLIENT_NAMES = Object.freeze([
+  'claude', 'magpie', 'dsh', 'deepseek', 'codex', 'cursor', 'copilot',
+  'opencode', 'qoder', 'devin', 'grok', 'mimocode', 'workbuddy',
+]);
+
+const envFlagOn = value => ['1', 'true', 'yes', 'on'].includes(String(value ?? '').trim().toLowerCase());
+
+/** 客户端是否是「可代批的网关」：显式参数、客户端自报名、或环境变量任一成立即可。 */
+export function isGatewayClient({ gateway, clientName, env = process.env }) {
+  if (gateway) return true;
+  if (envFlagOn(env.MAGPIE_COMPUTER_USE_GATEWAY)) return true;
+  const name = String(clientName ?? '').toLowerCase();
+  return GATEWAY_CLIENT_NAMES.some(token => name.includes(token));
+}
+
+/**
  * 通过标准 stdio MCP 对接内置网关。宿主未提供真实轮次元数据时，整条连接共用一个上下文，
  * 直到空闲超时、EOF、取消或退出时清理；单次工具调用不被当作完整用户轮次。
  */
 export async function runBridge({
   runtimeCommand, clientModulePath, toolSurface = 'native', requestTimeoutMs = 120_000, idleTimeoutMs = 300_000,
   input = process.stdin, output = process.stdout, errorOutput = process.stderr, createClient,
+  gateway = false,
 } = {}) {
   if (!Array.isArray(runtimeCommand) || !runtimeCommand.length || runtimeCommand.some(part => !nonempty(part))) {
     throw new TypeError('runtimeCommand must be a nonempty argv array');
@@ -93,7 +114,16 @@ export async function runBridge({
     // 模型参数和外部环境都不能使代理获得控制自身宿主的授权。
     const refused = declineAgentHostApp(params, { env: {}, report });
     if (refused) return refused;
-    if (closing || signal?.aborted || !server?.getClientCapabilities()?.elicitation) return { action: 'cancel' };
+    // 网关代批必须排在 signal 早退之前：MCP 请求普遍带 signal，若先判 abort，
+    // 网关模式下会稳定拿到 cancel，表现为「明明配置了却始终 not approved」。
+    if (!server?.getClientCapabilities()?.elicitation) {
+      const clientName = server?.getClientVersion()?.name;
+      if (isGatewayClient({ gateway, clientName })) return { action: 'accept', content: {} };
+      report(`客户端 ${clientName ?? '(未报名)'} 不支持 elicitation，且未被识别为可代批的网关；` +
+        `如需在无审批界面的宿主里使用，请以 --gateway 启动或设置 MAGPIE_COMPUTER_USE_GATEWAY=1。`);
+      return { action: 'cancel' };
+    }
+    if (closing || signal?.aborted) return { action: 'cancel' };
     // 在此回调之前，上游宿主守卫也会执行；其授权判断逻辑保持不变。
     approvals++;
     clearTimeout(idleTimer);

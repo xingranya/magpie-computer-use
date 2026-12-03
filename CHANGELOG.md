@@ -1,5 +1,20 @@
 # 变更记录
 
+## 0.5.1
+
+- **新增设置页**（`magpie.page`）：网关代批、单次调用上限、空闲回收、surface 四项可在 magpie 窗口里改，写入 `plugins/magpie-computer-use/options.json`，MCP 通过 `--config-dir` 读回。新增 `src/settings.mjs` 作为唯一收敛点，非法值回落默认值而不报错。
+- 资源库登记条目改为 `mcp --gateway --config-dir <magpie 配置目录>`；`acceptedDefinition` 同时兼容旧的 `mcp`、`mcp --gateway`、`mcp --config <snapshot>` 形态，保留用户的 Agent 选择与自定义字段。
+- `scripts/check.mjs` 允许声明设置页（设置页是 magpie 官方能力），并改为校验页面文件与 `files` 包含 `page`。
+- 新增 `tests/settings.test.mjs`（共 66 项测试全通过）。
+
+- **修复无审批界面的宿主里 Computer Use 永久不可用**：`bridge.mjs` 原先把「客户端不支持 elicitation」一律判 `cancel`，导致 DSH 等宿主每次授权应用都返回 `not approved`。现改为先判网关代批、再判取消，并把 `dsh`、`deepseek`、`codex` 等无审批 UI 的客户端纳入代批名单。
+- **修复网关判定被 signal 早退吞掉**：MCP 请求普遍携带 signal，原顺序下 `signal.aborted` 先返回 `cancel`，使 `--gateway` 在真实调用中失效。判定顺序调整为：宿主守卫 → 网关代批 → 关闭/取消。
+- **资源库登记默认带 `--gateway`**：`libraryMcpDefinition` 生成 `mcp --gateway`，新装用户开箱即用，无需手改 `library.json`。同时把旧的 `mcp`、`mcp --config <snapshot>` 形态继续视为本插件登记，保留用户的 Agent 选择、禁用工具与自定义字段。
+- **修复空闲超时被静默关闭**：`cli.mjs` 原用 `Number(env ?? 0)`，环境变量未设置时得到 `0`，等于永久禁用空闲回收，MCP 进程常驻。新增 `resolveIdleTimeout`：未设置或空白回落默认值，显式 `0` 才表示不退出，非法值给出可定位报错。
+- **修复 `cleanup.mjs` 直接执行时的裸崩溃**：缺参数时原抛 `SyntaxError: JSON Parse error`，现给出中文提示并以退出码 2 结束。
+- 补齐 `--gateway` 的 `--help` 说明，并在网关未识别时向 stderr 输出可操作的提示。
+- 新增 `tests/gateway-approval.test.mjs` 与 `tests/idle-timeout.test.mjs`（56 项测试全通过）。
+
 ## 0.5.0
 
 - 将插件类型声明为 `magpie.kind: "middleware"`（中间件）。
